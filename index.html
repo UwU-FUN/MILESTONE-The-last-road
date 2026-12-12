@@ -1,61 +1,483 @@
 
-/* MILESTONE: THE LAST ROAD
-   Mobile camera: drag right side to look around.
-   Left joystick remains responsible for movement.
-*/
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no">
+<title>MILESTONE: THE LAST ROAD</title>
+<style>
+*{box-sizing:border-box}
+html,body{margin:0;width:100%;height:100%;overflow:hidden;background:#b9c9c2;color:white;font-family:Arial,sans-serif;touch-action:none}
+#game{position:fixed;inset:0}
+canvas{display:block}
+.panel{background:#14231dcc;border:1px solid #ffffff55;border-radius:10px;padding:10px;backdrop-filter:blur(8px)}
+#brand{position:absolute;top:14px;left:14px;font-weight:900;letter-spacing:2px}
+#brand small{display:block;font-size:9px;color:#c6edcf;margin-top:4px}
+#stats{position:absolute;right:12px;top:12px;width:145px;font-size:10px}
+.bar{height:7px;background:#52615a;margin:5px 0 9px;border-radius:10px;overflow:hidden}
+.bar i{display:block;height:100%;width:100%;background:#9cdbad}
+#mission{position:absolute;top:105px;left:14px;max-width:230px;font-size:11px;line-height:1.5}
+#mission b{display:block;color:#c6edcf}
+#topActions{position:absolute;right:12px;top:125px;display:flex;gap:6px}
+button{background:#14251fe8;border:1px solid #ffffff77;color:white;padding:10px;border-radius:9px;font-size:10px;font-weight:bold}
+#hint{position:absolute;bottom:12px;left:50%;transform:translateX(-50%);font-size:10px;white-space:nowrap}
+#toast{position:absolute;top:48%;left:50%;transform:translate(-50%,-50%);font-weight:bold;letter-spacing:2px}
+#mobile{display:none;position:fixed;inset:0;pointer-events:none}
+.stick{position:absolute;left:18px;bottom:22px;width:116px;height:116px;border:1px solid #ffffff88;border-radius:50%;background:#13221d55;pointer-events:auto;touch-action:none}
+.knob{position:absolute;left:33px;top:33px;width:48px;height:48px;border-radius:50%;background:#e5f5e988;border:1px solid white}
+#actions{position:absolute;right:15px;bottom:24px;display:grid;grid-template-columns:repeat(2,60px);gap:8px;pointer-events:auto}
+#lookArea{position:absolute;right:0;top:0;width:52%;height:75%;pointer-events:auto;touch-action:none}
+@media(pointer:coarse),(max-width:800px){
+#mobile{display:block}
+#hint{display:none}
+#stats{width:135px;font-size:9px}
+#mission{top:110px;max-width:165px;font-size:10px}
+#brand{font-size:12px}
+#actions button{padding:12px 5px}
+}
+</style>
+</head>
+<body>
+<div id="game"></div>
 
-let cameraYaw = 0;
-let cameraPitch = -0.15;
+<div id="brand" class="panel">
+MILESTONE
+<small>THE LAST ROAD · SURVIVAL</small>
+</div>
 
-let looking = false;
-let previousTouchX = 0;
-let previousTouchY = 0;
+<div id="stats" class="panel">
+VITALITY <span id="hpv">100</span>
+<div class="bar"><i id="hp"></i></div>
+STAMINA <span id="stv">100</span>
+<div class="bar"><i id="st"></i></div>
+SECTOR 01 · HIGHWAY
+</div>
 
-const lookZone = document.createElement("div");
+<div id="mission" class="panel">
+<b>MISSION 01 // THE LAST ROAD</b>
+Reach the abandoned checkpoint. Follow the highway through the settlement.
+</div>
 
-lookZone.id = "touchLookZone";
+<div id="topActions">
+<button id="cameraBtn">CAMERA · THIRD</button>
+<button id="qualityBtn">QUALITY · AUTO</button>
+</div>
 
-Object.assign(lookZone.style, {
-    position: "fixed",
-    top: "0",
-    right: "0",
-    width: "50%",
-    height: "75%",
-    zIndex: "15",
-    background: "transparent",
-    touchAction: "none"
-});
+<div id="hint" class="panel">
+WASD MOVE · SHIFT SPRINT · SPACE DODGE · C CAMERA · RIGHT MOUSE DRAG LOOK
+</div>
 
-document.body.appendChild(lookZone);
+<div id="toast"></div>
 
-lookZone.addEventListener("pointerdown", (event) => {
-    looking = true;
-    previousTouchX = event.clientX;
-    previousTouchY = event.clientY;
-    lookZone.setPointerCapture(event.pointerId);
-});
+<div id="mobile">
+<div id="move" class="stick"><div class="knob"></div></div>
+<div id="lookArea"></div>
+<div id="actions">
+<button data-act="sprint">SPRINT</button>
+<button data-act="dodge">DODGE</button>
+<button data-act="melee">MELEE</button>
+<button data-act="flare">FLARE</button>
+</div>
+</div>
 
-lookZone.addEventListener("pointermove", (event) => {
-    if (!looking) return;
+<script type="module">
+import * as THREE from
+'https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.module.js';
 
-    const deltaX = event.clientX - previousTouchX;
-    const deltaY = event.clientY - previousTouchY;
+const mount=document.querySelector('#game');
+const scene=new THREE.Scene();
+scene.background=new THREE.Color(0xb9c9c2);
+scene.fog=new THREE.Fog(0xb9c9c2,75,255);
 
-    previousTouchX = event.clientX;
-    previousTouchY = event.clientY;
+const camera=new THREE.PerspectiveCamera(66,innerWidth/innerHeight,.1,600);
+const renderer=new THREE.WebGLRenderer({antialias:true,powerPreference:'high-performance'});
+renderer.setPixelRatio(Math.min(devicePixelRatio,1.5));
+renderer.setSize(innerWidth,innerHeight);
+renderer.shadowMap.enabled=true;
+renderer.shadowMap.type=THREE.PCFSoftShadowMap;
+renderer.outputColorSpace=THREE.SRGBColorSpace;
+renderer.toneMapping=THREE.ACESFilmicToneMapping;
+renderer.toneMappingExposure=1.12;
+mount.appendChild(renderer.domElement);
 
-    cameraYaw -= deltaX * 0.004;
-    cameraPitch -= deltaY * 0.003;
+scene.add(new THREE.HemisphereLight(0xe8f5ff,0x66715b,2));
 
-    cameraPitch = Math.max(
-        -1.1,
-        Math.min(0.5, cameraPitch)
-    );
-});
+const sun=new THREE.DirectionalLight(0xfff1d5,2.6);
+sun.position.set(-45,85,35);
+sun.castShadow=true;
+sun.shadow.mapSize.set(1024,1024);
+scene.add(sun);
 
-function stopLooking() {
-    looking = false;
+const fill=new THREE.DirectionalLight(0xc6dfdc,.55);
+fill.position.set(45,25,-70);
+scene.add(fill);
+
+const mat=(color)=>new THREE.MeshStandardMaterial({color,roughness:1});
+const M={
+ground:mat(0x77836a),road:mat(0x3d4544),
+stripe:mat(0xe2dfc8),bark:mat(0x594a38),
+leaf:mat(0x526c4d),leaf2:mat(0x849064),
+wall:mat(0x96978d),roof:mat(0x4c514d),
+glass:mat(0x435e60),rust:mat(0x80543b),
+dark:mat(0x292f2e),metal:mat(0x777e79)
+};
+
+function box(w,h,d,m,x,y,z){
+const o=new THREE.Mesh(new THREE.BoxGeometry(w,h,d),m);
+o.position.set(x,y,z);
+o.castShadow=true;
+o.receiveShadow=true;
+scene.add(o);
+return o;
 }
 
-lookZone.addEventListener("pointerup", stopLooking);
-lookZone.addEventListener("pointercancel", stopLooking);
+// Ground and highway
+box(600,.35,600,M.ground,0,-.38,-100);
+box(15,.18,300,M.road,0,-.12,-125);
+
+for(const x of [-7.8,7.8])
+box(.5,.28,300,M.metal,x,-.02,-125);
+
+for(let z=15;z>-275;z-=13)
+box(.16,.035,5.4,M.stripe,0,0,z);
+
+// Trees
+function tree(x,z,s=1){
+const trunk=new THREE.Mesh(
+new THREE.CylinderGeometry(.16*s,.27*s,2.7*s,6),M.bark);
+trunk.position.set(x,1.35*s,z);
+scene.add(trunk);
+
+for(let j=0;j<3;j++){
+const crown=new THREE.Mesh(
+new THREE.ConeGeometry((1.5-j*.2)*s,2.5*s,6),
+j%2?M.leaf:M.leaf2);
+crown.position.set(x,(2.7+j)*s,z);
+scene.add(crown);
+}
+}
+
+for(let z=22;z>-285;z-=8){
+tree(-12-Math.random()*24,z,.8+Math.random()*.6);
+tree(12+Math.random()*24,z,.8+Math.random()*.6);
+}
+
+// Settlement
+function building(x,z,w,h,d){
+box(w,h,d,M.wall,x,h/2,z);
+box(w+.5,.35,d+.5,M.roof,x,h+.15,z);
+box(w*.28,2.5,.2,M.dark,x-w*.2,1.25,z-d/2);
+for(let yy=2;yy<h-1;yy+=2.5){
+box(1.25,1.1,.08,M.glass,x,yy,z-d/2-.15);
+}
+}
+
+building(-23,-42,12,8,13);
+building(25,-65,14,6,12);
+building(-28,-103,13,9,14);
+building(24,-139,13,7,13);
+building(-22,-180,12,8,14);
+building(27,-218,15,7,13);
+
+// Wrecked vehicles
+function wreck(x,z){
+const car=new THREE.Group();
+scene.add(car);
+const base=new THREE.Mesh(new THREE.BoxGeometry(2.2,.75,4.5),M.rust);
+base.position.y=.8;
+car.add(base);
+const cabin=new THREE.Mesh(new THREE.BoxGeometry(1.8,.85,2),M.glass);
+cabin.position.set(0,1.55,-.25);
+car.add(cabin);
+car.position.set(x,0,z);
+}
+
+wreck(-4,-23);
+wreck(4,-79);
+wreck(-4,-119);
+wreck(4,-165);
+
+// Survivor character
+const player=new THREE.Group();
+scene.add(player);
+
+const suit=mat(0x485a4e);
+const pants=mat(0x303a36);
+const skin=mat(0xb78c6a);
+
+function part(w,h,d,m,x,y,z){
+const o=new THREE.Mesh(new THREE.BoxGeometry(w,h,d),m);
+o.position.set(x,y,z);
+player.add(o);
+return o;
+}
+
+part(.68,1,.42,suit,0,1.18,0);
+part(.43,.62,.23,mat(0x6b5740),0,1.27,.31);
+
+const head=new THREE.Mesh(new THREE.SphereGeometry(.26,8,7),skin);
+head.position.y=1.86;
+player.add(head);
+
+const legs=[];
+for(const x of [-.2,.2])
+legs.push(part(.24,.72,.29,pants,x,.39,0));
+
+const arms=[];
+for(const x of [-.47,.47])
+arms.push(part(.19,.72,.22,suit,x,1.18,0));
+
+player.position.set(0,0,5);
+
+// Controls
+let yaw=0,camYaw=0,camPitch=.18;
+let third=true,hp=100,stamina=100;
+let move={x:0,y:0};
+let sprintTouch=false;
+let walkTime=0;
+
+const keys={};
+
+addEventListener('keydown',e=>{
+keys[e.code]=true;
+if(e.code==='KeyC')toggleCamera();
+if(e.code==='Space')dodge();
+if(e.code==='KeyF')melee();
+if(e.code==='KeyG')flare();
+});
+
+addEventListener('keyup',e=>keys[e.code]=false);
+
+function toggleCamera(){
+third=!third;
+document.querySelector('#cameraBtn').textContent=
+'CAMERA · '+(third?'THIRD':'FIRST');
+}
+document.querySelector('#cameraBtn').onclick=toggleCamera;
+
+// PC mouse camera
+let dragging=false,lastX=0,lastY=0;
+
+renderer.domElement.addEventListener('pointerdown',e=>{
+if(e.pointerType==='mouse'&&e.button===2){
+dragging=true;
+lastX=e.clientX;
+lastY=e.clientY;
+}
+});
+
+addEventListener('pointerup',()=>dragging=false);
+
+addEventListener('pointermove',e=>{
+if(!dragging)return;
+camYaw-=(e.clientX-lastX)*.005;
+camPitch=THREE.MathUtils.clamp(
+camPitch+(e.clientY-lastY)*.003,-.18,.72);
+lastX=e.clientX;
+lastY=e.clientY;
+});
+
+renderer.domElement.addEventListener('contextmenu',e=>e.preventDefault());
+
+// Left movement joystick
+const stick=document.querySelector('#move');
+const knob=stick.querySelector('.knob');
+let stickActive=false;
+
+function updateStick(e){
+const r=stick.getBoundingClientRect();
+let dx=e.clientX-(r.left+r.width/2);
+let dy=e.clientY-(r.top+r.height/2);
+const len=Math.hypot(dx,dy);
+const max=43;
+if(len>max){dx=dx/len*max;dy=dy/len*max;}
+knob.style.transform=`translate(${dx}px,${dy}px)`;
+move={x:dx/max,y:dy/max};
+}
+
+function resetStick(){
+stickActive=false;
+knob.style.transform='';
+move={x:0,y:0};
+}
+
+stick.addEventListener('pointerdown',e=>{
+stickActive=true;
+stick.setPointerCapture(e.pointerId);
+updateStick(e);
+});
+stick.addEventListener('pointermove',e=>{
+if(stickActive)updateStick(e);
+});
+stick.addEventListener('pointerup',resetStick);
+stick.addEventListener('pointercancel',resetStick);
+
+// Right side drag camera control - no right joystick
+const lookArea=document.querySelector('#lookArea');
+let touchLooking=false;
+let touchX=0,touchY=0;
+
+lookArea.addEventListener('pointerdown',e=>{
+touchLooking=true;
+touchX=e.clientX;
+touchY=e.clientY;
+lookArea.setPointerCapture(e.pointerId);
+});
+
+lookArea.addEventListener('pointermove',e=>{
+if(!touchLooking)return;
+const dx=e.clientX-touchX;
+const dy=e.clientY-touchY;
+touchX=e.clientX;
+touchY=e.clientY;
+camYaw-=dx*.004;
+camPitch=THREE.MathUtils.clamp(camPitch+dy*.003,-.18,.72);
+});
+
+function stopTouchLook(){touchLooking=false;}
+lookArea.addEventListener('pointerup',stopTouchLook);
+lookArea.addEventListener('pointercancel',stopTouchLook);
+
+// Actions
+let dodgeCooldown=0,flareCooldown=0,meleeCooldown=0;
+
+function toast(t){
+const el=document.querySelector('#toast');
+el.textContent=t;
+clearTimeout(toast.timer);
+toast.timer=setTimeout(()=>el.textContent='',1000);
+}
+
+function dodge(){
+if(stamina<20||dodgeCooldown>0)return;
+stamina-=20;
+dodgeCooldown=.7;
+player.position.x+=Math.sin(yaw)*2;
+player.position.z+=Math.cos(yaw)*2;
+toast('DODGE');
+}
+
+function melee(){
+if(meleeCooldown>0)return;
+meleeCooldown=.55;
+toast('MELEE ATTACK');
+}
+
+function flare(){
+if(flareCooldown>0)return;
+flareCooldown=2.5;
+const light=new THREE.PointLight(0xff8a42,5,20);
+light.position.copy(player.position);
+light.position.y+=1.5;
+scene.add(light);
+setTimeout(()=>scene.remove(light),1500);
+toast('FLARE DEPLOYED');
+}
+
+document.querySelectorAll('[data-act]').forEach(b=>{
+const a=b.dataset.act;
+b.addEventListener('pointerdown',e=>{
+e.preventDefault();
+if(a==='sprint')sprintTouch=true;
+if(a==='dodge')dodge();
+if(a==='melee')melee();
+if(a==='flare')flare();
+});
+if(a==='sprint'){
+b.addEventListener('pointerup',()=>sprintTouch=false);
+b.addEventListener('pointercancel',()=>sprintTouch=false);
+b.addEventListener('pointerleave',()=>sprintTouch=false);
+}
+});
+
+// Quality
+let quality=0;
+document.querySelector('#qualityBtn').onclick=()=>{
+quality=(quality+1)%3;
+const names=['AUTO','HIGH','PERFORMANCE'];
+document.querySelector('#qualityBtn').textContent='QUALITY · '+names[quality];
+renderer.setPixelRatio(Math.min(devicePixelRatio,
+quality===1?1.8:quality===2?1:1.5));
+sun.castShadow=quality!==2;
+renderer.shadowMap.enabled=quality!==2;
+};
+
+// Game loop
+const clock=new THREE.Clock();
+
+function frame(){
+requestAnimationFrame(frame);
+const dt=Math.min(clock.getDelta(),.04);
+
+dodgeCooldown=Math.max(0,dodgeCooldown-dt);
+flareCooldown=Math.max(0,flareCooldown-dt);
+meleeCooldown=Math.max(0,meleeCooldown-dt);
+
+let ix=(keys.KeyD?1:0)-(keys.KeyA?1:0)+move.x;
+let iz=(keys.KeyS?1:0)-(keys.KeyW?1:0)+move.y;
+
+const moving=Math.hypot(ix,iz);
+
+if(moving>.06){
+const forward=new THREE.Vector3(-Math.sin(camYaw),0,-Math.cos(camYaw));
+const right=new THREE.Vector3(Math.cos(camYaw),0,-Math.sin(camYaw));
+const dir=forward.multiplyScalar(-iz)
+.add(right.multiplyScalar(ix)).normalize();
+
+const fast=(keys.ShiftLeft||keys.ShiftRight||sprintTouch)&&stamina>0;
+const speed=fast?7.1:4.2;
+
+player.position.addScaledVector(dir,speed*dt);
+yaw=Math.atan2(dir.x,dir.z);
+player.rotation.y=yaw;
+
+walkTime+=dt*(fast?12:7);
+legs[0].rotation.x=Math.sin(walkTime)*.48;
+legs[1].rotation.x=-Math.sin(walkTime)*.48;
+arms[0].rotation.x=-Math.sin(walkTime)*.35;
+arms[1].rotation.x=Math.sin(walkTime)*.35;
+
+if(fast)stamina=Math.max(0,stamina-24*dt);
+}else{
+stamina=Math.min(100,stamina+13*dt);
+legs.forEach(l=>l.rotation.x*=.8);
+arms.forEach(a=>a.rotation.x*=.8);
+}
+
+player.position.x=THREE.MathUtils.clamp(player.position.x,-38,38);
+player.position.z=THREE.MathUtils.clamp(player.position.z,-260,12);
+
+const target=new THREE.Vector3(
+player.position.x,1.45,player.position.z);
+
+if(third){
+const offset=new THREE.Vector3(
+Math.sin(camYaw)*6.6,
+2.7+camPitch*3,
+Math.cos(camYaw)*6.6);
+camera.position.lerp(target.clone().add(offset),1-Math.pow(.001,dt));
+camera.lookAt(target);
+}else{
+camera.position.lerp(
+target.clone().add(new THREE.Vector3(0,.25,0)),.35);
+camera.rotation.set(camPitch,camYaw,0,'YXZ');
+}
+
+document.querySelector('#hp').style.width=hp+'%';
+document.querySelector('#hpv').textContent=hp;
+document.querySelector('#st').style.width=stamina+'%';
+document.querySelector('#stv').textContent=Math.round(stamina);
+
+renderer.render(scene,camera);
+}
+
+frame();
+
+addEventListener('resize',()=>{
+camera.aspect=innerWidth/innerHeight;
+camera.updateProjectionMatrix();
+renderer.setSize(innerWidth,innerHeight);
+});
+</script>
+</body>
+</html>
