@@ -1,0 +1,263 @@
+
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no">
+<title>NEXUS: THE LAST ROAD</title>
+<style>
+*{box-sizing:border-box}
+body{margin:0;overflow:hidden;background:#18251d;font-family:Arial;color:white}
+canvas{display:block}
+#hud{position:fixed;inset:0;pointer-events:none}
+#brand{position:absolute;top:18px;left:18px;font-size:19px;font-weight:bold;text-shadow:2px 2px #111}
+#info{position:absolute;top:52px;left:18px;font-size:12px;color:#d9e5d1}
+#health{position:absolute;top:85px;left:18px;background:#222;padding:8px 13px;border-radius:8px}
+#message{position:absolute;top:18px;left:50%;transform:translateX(-50%);background:#17231ddd;padding:10px 16px;border-radius:8px;font-size:13px;text-align:center}
+#controls{position:absolute;bottom:25px;right:20px;display:flex;gap:10px;pointer-events:auto}
+button{border:1px solid #ffffff66;background:#263c32dd;color:white;padding:14px;border-radius:12px;font-weight:bold}
+#move{position:absolute;bottom:25px;left:22px;width:125px;height:125px;border-radius:50%;background:#ffffff22;border:2px solid #ffffff66;pointer-events:auto;touch-action:none}
+#stick{position:absolute;left:37px;top:37px;width:48px;height:48px;border-radius:50%;background:#d9e5d188}
+.small{font-size:11px;color:#b9c7b9}
+</style>
+</head>
+<body>
+<div id="hud">
+ <div id="brand">NEXUS: THE LAST ROAD</div>
+ <div id="info">CHAPTER 1 • THE FORGOTTEN TOWN</div>
+ <div id="health">❤️ Health: <span id="hp">100</span></div>
+ <div id="message">Explore the road. Find a way through the forgotten town.</div>
+ <div id="move"><div id="stick"></div></div>
+ <div id="controls">
+  <button id="camera">CAMERA</button>
+  <button id="attack">ATTACK</button>
+  <button id="jump">JUMP</button>
+ </div>
+</div>
+
+<script type="importmap">
+{"imports":{"three":"https://cdn.jsdelivr.net/npm/three@0.170.0/build/three.module.js"}}
+</script>
+<script type="module">
+import * as THREE from "three";
+
+const scene=new THREE.Scene();
+scene.background=new THREE.Color(0x9ab6b0);
+scene.fog=new THREE.Fog(0x9ab6b0,35,150);
+
+const camera=new THREE.PerspectiveCamera(70,innerWidth/innerHeight,.1,300);
+const renderer=new THREE.WebGLRenderer({antialias:true});
+renderer.setSize(innerWidth,innerHeight);
+renderer.setPixelRatio(Math.min(devicePixelRatio,2));
+renderer.shadowMap.enabled=true;
+document.body.appendChild(renderer.domElement);
+
+scene.add(new THREE.HemisphereLight(0xdceaff,0x526044,2));
+const sun=new THREE.DirectionalLight(0xffe1b0,2.2);
+sun.position.set(-30,60,20);
+sun.castShadow=true;
+scene.add(sun);
+
+const mat=(color)=>new THREE.MeshStandardMaterial({color,roughness:1});
+const groundMat=mat(0x637b50);
+const roadMat=mat(0x55534b);
+const playerMat=mat(0x344f70);
+const skinMat=mat(0xc99c75);
+const zombieMat=mat(0x647b55);
+
+function cube(x,y,z,sx,sy,sz,material){
+ const m=new THREE.Mesh(new THREE.BoxGeometry(sx,sy,sz),material);
+ m.position.set(x,y,z);m.castShadow=true;m.receiveShadow=true;
+ scene.add(m);return m;
+}
+
+// Ground and long road
+cube(0,-.35,0,220,.6,220,groundMat);
+cube(0,-.02,-35,10,.15,150,roadMat);
+for(let z=-105;z<35;z+=12)cube(0,.07,z,0.25,.03,5,mat(0xd4c9a0));
+
+// Mountains in the distance
+for(let i=0;i<18;i++){
+ const h=12+Math.random()*18;
+ const m=new THREE.Mesh(new THREE.ConeGeometry(10+Math.random()*10,h,5),mat(0x63796b));
+ m.position.set((Math.random()-.5)*190,h/2-1,-85-Math.random()*75);
+ scene.add(m);
+}
+
+// Low-poly trees
+function tree(x,z){
+ const trunk=cube(x,1,z,.8,2,.8,mat(0x60432e));
+ const top=new THREE.Mesh(new THREE.ConeGeometry(3.2,7,5),mat(0x385c3c));
+ top.position.set(x,5,z);top.castShadow=true;scene.add(top);
+}
+for(let i=0;i<85;i++){
+ let x=(Math.random()<.5?-1:1)*(9+Math.random()*65);
+ let z=20-Math.random()*145;
+ tree(x,z);
+}
+
+// Abandoned buildings
+function house(x,z,color=0x9a8a70){
+ cube(x,2,z,9,4,8,mat(color));
+ const roof=new THREE.Mesh(new THREE.ConeGeometry(7,4,4),mat(0x51473d));
+ roof.rotation.y=Math.PI/4;roof.position.set(x,5.7,z);
+ roof.scale.set(1,1,.85);scene.add(roof);
+ cube(x,1.1,z+4.08,1.5,2.2,.12,mat(0x382c25));
+ for(let side of [-1,1]){
+  cube(x+side*2.7,2.5,z+4.1,1.3,1.2,.12,mat(0x41565a));
+ }
+}
+house(-18,-10,0x9a8064);
+house(20,-30,0x8b8875);
+house(-23,-55,0x80796a);
+house(19,-78,0x9b795d);
+house(-17,-98,0x77786b);
+
+// Player
+const player=new THREE.Group();
+const body=new THREE.Mesh(new THREE.BoxGeometry(.85,1.3,.55),playerMat);
+body.position.y=1.25;body.castShadow=true;player.add(body);
+const head=new THREE.Mesh(new THREE.BoxGeometry(.65,.65,.65),skinMat);
+head.position.y=2.25;head.castShadow=true;player.add(head);
+const legs=new THREE.Mesh(new THREE.BoxGeometry(.7,.7,.5),mat(0x252d35));
+legs.position.y=.35;player.add(legs);
+player.position.set(0,0,5);scene.add(player);
+
+// Zombies
+const zombies=[];
+function makeZombie(x,z){
+ const group=new THREE.Group();
+ const b=new THREE.Mesh(new THREE.BoxGeometry(.85,1.4,.6),zombieMat);
+ b.position.y=1.15;group.add(b);
+ const h=new THREE.Mesh(new THREE.BoxGeometry(.65,.65,.65),mat(0x9b9b70));
+ h.position.y=2.15;group.add(h);
+ group.position.set(x,0,z);scene.add(group);
+ zombies.push({group,hp:3,alive:true});
+}
+for(let i=0;i<12;i++)makeZombie((Math.random()-.5)*35,-15-Math.random()*100);
+
+// Controls
+const keys={};
+addEventListener("keydown",e=>{
+ keys[e.key.toLowerCase()]=true;
+ if(e.key.toLowerCase()==="c")switchCamera();
+ if(e.key.toLowerCase()==="f")attack();
+});
+addEventListener("keyup",e=>keys[e.key.toLowerCase()]=false);
+
+let firstPerson=false,health=100,vertical=0,onGround=true;
+let joyX=0,joyY=0;
+const move=document.getElementById("move");
+const stick=document.getElementById("stick");
+let joyId=null;
+
+move.addEventListener("pointerdown",e=>{
+ joyId=e.pointerId;move.setPointerCapture(joyId);moveJoy(e);
+});
+move.addEventListener("pointermove",e=>{if(e.pointerId===joyId)moveJoy(e)});
+move.addEventListener("pointerup",resetJoy);
+move.addEventListener("pointercancel",resetJoy);
+
+function moveJoy(e){
+ const r=move.getBoundingClientRect();
+ let dx=e.clientX-(r.left+r.width/2);
+ let dy=e.clientY-(r.top+r.height/2);
+ const len=Math.hypot(dx,dy),max=43;
+ if(len>max){dx=dx/len*max;dy=dy/len*max}
+ joyX=dx/max;joyY=dy/max;
+ stick.style.transform=`translate(${dx}px,${dy}px)`;
+}
+function resetJoy(){joyId=null;joyX=0;joyY=0;stick.style.transform="translate(0,0)"}
+
+function switchCamera(){
+ firstPerson=!firstPerson;
+ document.getElementById("camera").textContent=firstPerson?"FIRST PERSON":"THIRD PERSON";
+}
+document.getElementById("camera").onclick=switchCamera;
+document.getElementById("attack").onclick=attack;
+document.getElementById("jump").onclick=jump;
+
+function jump(){if(onGround){vertical=.19;onGround=false}}
+
+function attack(){
+ let target=null,dist=3.2;
+ for(const z of zombies){
+  if(!z.alive)continue;
+  const d=player.position.distanceTo(z.group.position);
+  if(d<dist){dist=d;target=z}
+ }
+ if(target){
+  target.hp--;
+  if(target.hp<=0){
+   target.alive=false;scene.remove(target.group);
+   document.getElementById("message").textContent="Zombie defeated! Keep exploring.";
+  }else{
+   document.getElementById("message").textContent="Hit! Keep attacking.";
+  }
+ }else{
+  document.getElementById("message").textContent="No zombie in range.";
+ }
+}
+
+function update(){
+ const forward=(keys.w||keys.arrowup?1:0)-(keys.s||keys.arrowdown?1:0)-joyY;
+ const side=(keys.d||keys.arrowright?1:0)-(keys.a||keys.arrowleft?1:0)+joyX;
+ const len=Math.hypot(forward,side);
+ if(len>.05){
+  const f=forward/len,s=side/len;
+  player.position.z-=f*.12;
+  player.position.x+=s*.12;
+  player.rotation.y=Math.atan2(s,f);
+ }
+ if(keys[" "])jump();
+
+ vertical-=.009;
+ player.position.y+=vertical;
+ if(player.position.y<=0){player.position.y=0;vertical=0;onGround=true}
+
+ // Zombies slowly approach the player
+ for(const z of zombies){
+  if(!z.alive)continue;
+  const dx=player.position.x-z.group.position.x;
+  const dz=player.position.z-z.group.position.z;
+  const d=Math.hypot(dx,dz);
+  if(d>1.8&&d<25){
+   z.group.position.x+=dx/d*.018;
+   z.group.position.z+=dz/d*.018;
+   z.group.rotation.y=Math.atan2(dx,dz);
+  }
+  if(d<1.7){
+   health=Math.max(0,health-.035);
+   document.getElementById("hp").textContent=Math.floor(health);
+   if(health===0)document.getElementById("message").textContent="You are down! A teammate can revive you in multiplayer.";
+  }
+ }
+
+ // Camera
+ if(firstPerson){
+  camera.position.set(player.position.x,player.position.y+2.35,player.position.z);
+  const direction=new THREE.Vector3(Math.sin(player.rotation.y),0,Math.cos(player.rotation.y));
+  camera.lookAt(camera.position.clone().add(direction));
+ }else{
+  const offset=new THREE.Vector3(0,5,8);
+  offset.applyAxisAngle(new THREE.Vector3(0,1,0),player.rotation.y);
+  camera.position.lerp(new THREE.Vector3(player.position.x+offset.x,player.position.y+offset.y,player.position.z+offset.z),.12);
+  camera.lookAt(player.position.x,player.position.y+1.2,player.position.z);
+ }
+}
+
+function animate(){
+ requestAnimationFrame(animate);
+ update();
+ renderer.render(scene,camera);
+}
+animate();
+
+addEventListener("resize",()=>{
+ camera.aspect=innerWidth/innerHeight;
+ camera.updateProjectionMatrix();
+ renderer.setSize(innerWidth,innerHeight);
+});
+</script>
+</body>
+</html>
