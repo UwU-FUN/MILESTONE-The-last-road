@@ -43,12 +43,16 @@ export function createWorld(scene) {
     const x = positions.getX(i);
     const z = positions.getZ(i);
 
-    const height =
-      Math.sin(x * 0.0018 + Math.cos(z * 0.0011) * 1.8) * 8 +
-      Math.sin(z * 0.0027 + x * 0.0007) * 4;
+    let height =
+  Math.sin(x * 0.0018 + Math.cos(z * 0.0011) * 1.8) * 8 +
+  Math.sin(z * 0.0027 + x * 0.0007) * 4;
 
-    positions.setY(i, height);
-  }
+// Keep the highway flat
+if (Math.abs(x) < 15) {
+  height = 0;
+}
+
+positions.setY(i, height);
 
   groundGeometry.computeVertexNormals();
 
