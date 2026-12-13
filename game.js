@@ -2,6 +2,7 @@
 import * as THREE from "https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.module.js";
 import { createWorld } from "./world/world.js";
 import { createPlayer } from "./player/player.js";
+import { createPickup } from "./vehicles/car.js";
 
 // MILESTONE: THE LAST ROAD
 
