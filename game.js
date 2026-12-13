@@ -50,10 +50,10 @@ const player = createPlayer(scene);
 
 // CAMERA SETTINGS
 let cameraYaw = 0;
-let cameraPitch = 0.22;
+let cameraPitch = 0.12;
 
 let targetYaw = 0;
-let targetPitch = 0.22;
+let targetPitch = 0.12;
 
 const cameraTarget = new THREE.Vector3();
 const desiredCamera = new THREE.Vector3();
