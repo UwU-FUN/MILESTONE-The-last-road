@@ -180,6 +180,53 @@ lookArea.style.cssText = `
 
 document.body.appendChild(lookArea);
 
+// FULLSCREEN BUTTON
+const fullscreenButton = document.createElement("button");
+
+fullscreenButton.textContent = "⛶ FULLSCREEN";
+
+fullscreenButton.style.cssText = `
+  position: fixed;
+  top: 15px;
+  right: 15px;
+  z-index: 2000;
+  padding: 12px 16px;
+  color: white;
+  background: rgba(20,25,20,0.75);
+  border: 1px solid rgba(255,255,255,0.6);
+  border-radius: 10px;
+  font-size: 14px;
+  font-weight: bold;
+  touch-action: manipulation;
+`;
+
+document.body.appendChild(fullscreenButton);
+
+fullscreenButton.addEventListener("click", async () => {
+  try {
+    if (!document.fullscreenElement) {
+      await document.documentElement.requestFullscreen();
+
+      if (screen.orientation?.lock) {
+        await screen.orientation.lock("landscape");
+      }
+
+      fullscreenButton.textContent = "⛶ EXIT FULLSCREEN";
+    } else {
+      await document.exitFullscreen();
+      fullscreenButton.textContent = "⛶ FULLSCREEN";
+    }
+  } catch (error) {
+    console.log("Fullscreen/orientation unavailable:", error);
+  }
+});
+
+document.addEventListener("fullscreenchange", () => {
+  fullscreenButton.textContent = document.fullscreenElement
+    ? "⛶ EXIT FULLSCREEN"
+    : "⛶ FULLSCREEN";
+});
+
 let lookPointer = null;
 let lastLookX = 0;
 let lastLookY = 0;
