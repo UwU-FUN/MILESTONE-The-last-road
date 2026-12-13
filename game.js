@@ -251,7 +251,7 @@ function animate() {
   if (keys["d"] || keys["arrowright"]) sideways += 1;
 
   // Touch joystick input
-  forward += -moveY;
+  forward += moveY;
   sideways += moveX;
 
   const inputLength = Math.hypot(forward, sideways);
