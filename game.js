@@ -3,7 +3,8 @@ import * as THREE from "https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.m
 import { createWorld } from "./world/world.js";
 import { createPlayer } from "./player/player.js";
 
-// GAME SETUP
+// MILESTONE: THE LAST ROAD
+
 const scene = new THREE.Scene();
 scene.background = new THREE.Color(0xc99b62);
 scene.fog = new THREE.FogExp2(0xc99b62, 0.00019);
@@ -18,14 +19,19 @@ const renderer = new THREE.WebGLRenderer({
 });
 
 renderer.setSize(window.innerWidth, window.innerHeight);
-renderer.setPixelRatio(Math.min(window.devicePixelRatio, 1.5));
+renderer.setPixelRatio(Math.min(devicePixelRatio, 1.5));
 renderer.shadowMap.enabled = true;
 renderer.shadowMap.type = THREE.PCFSoftShadowMap;
 renderer.outputColorSpace = THREE.SRGBColorSpace;
 renderer.toneMapping = THREE.ACESFilmicToneMapping;
 renderer.toneMappingExposure = 1.15;
 
+document.body.style.margin = "0";
+document.body.style.overflow = "hidden";
+document.body.style.touchAction = "none";
 document.body.appendChild(renderer.domElement);
+
+renderer.domElement.style.touchAction = "none";
 
 // LIGHTING
 const sunlight = new THREE.DirectionalLight(0xffe0ad, 3);
@@ -33,95 +39,209 @@ sunlight.position.set(-100, 200, 100);
 sunlight.castShadow = true;
 scene.add(sunlight);
 
-scene.add(new THREE.HemisphereLight(0xffe6c2, 0x75543a, 2));
+scene.add(
+  new THREE.HemisphereLight(0xffe6c2, 0x75543a, 2)
+);
 
 // WORLD AND PLAYER
 createWorld(scene);
+
 const player = createPlayer(scene);
 
-// CAMERA
-const cameraOffset = new THREE.Vector3(0, 5, 9);
+// CAMERA SETTINGS
+let cameraYaw = 0;
+let cameraPitch = 0.22;
+
+let targetYaw = 0;
+let targetPitch = 0.22;
+
 const cameraTarget = new THREE.Vector3();
+const desiredCamera = new THREE.Vector3();
 
-camera.position.copy(player.position).add(cameraOffset);
+const clock = new THREE.Clock();
 
-// PC KEYBOARD CONTROLS
+// KEYBOARD
 const keys = {};
 
-window.addEventListener("keydown", (event) => {
-  keys[event.key.toLowerCase()] = true;
+window.addEventListener("keydown", (e) => {
+  keys[e.key.toLowerCase()] = true;
 });
 
-window.addEventListener("keyup", (event) => {
-  keys[event.key.toLowerCase()] = false;
+window.addEventListener("keyup", (e) => {
+  keys[e.key.toLowerCase()] = false;
 });
 
-// ANDROID TOUCH CONTROLS
+window.addEventListener("blur", () => {
+  for (const key in keys) keys[key] = false;
+});
+
+// LEFT JOYSTICK
 const joystick = document.createElement("div");
+
 joystick.style.cssText = `
-  position:fixed;left:25px;bottom:30px;
-  width:120px;height:120px;border-radius:50%;
-  background:#ffffff35;border:2px solid #ffffff80;
-  z-index:10;touch-action:none;
+  position:fixed;
+  left:25px;
+  bottom:30px;
+  width:130px;
+  height:130px;
+  border-radius:50%;
+  background:rgba(255,255,255,0.16);
+  border:2px solid rgba(255,255,255,0.55);
+  z-index:1000;
+  touch-action:none;
+  box-sizing:border-box;
 `;
 
 const stick = document.createElement("div");
+
 stick.style.cssText = `
-  position:absolute;left:35px;top:35px;
-  width:50px;height:50px;border-radius:50%;
-  background:#ffffffaa;
+  position:absolute;
+  left:38px;
+  top:38px;
+  width:50px;
+  height:50px;
+  border-radius:50%;
+  background:rgba(255,255,255,0.9);
+  box-shadow:0 3px 12px #0006;
+  pointer-events:none;
 `;
 
 joystick.appendChild(stick);
 document.body.appendChild(joystick);
 
-let touchX = 0;
-let touchY = 0;
-let touchId = null;
+let moveX = 0;
+let moveY = 0;
+let joystickPointer = null;
 
-joystick.addEventListener("pointerdown", (event) => {
-  touchId = event.pointerId;
-  joystick.setPointerCapture(touchId);
-});
-
-joystick.addEventListener("pointermove", (event) => {
-  if (event.pointerId !== touchId) return;
-
+function updateJoystick(e) {
   const rect = joystick.getBoundingClientRect();
-  const dx = event.clientX - (rect.left + 60);
-  const dy = event.clientY - (rect.top + 60);
 
-  const distance = Math.min(35, Math.hypot(dx, dy));
-  const angle = Math.atan2(dy, dx);
+  let dx = e.clientX - (rect.left + rect.width / 2);
+  let dy = e.clientY - (rect.top + rect.height / 2);
 
-  touchX = Math.cos(angle) * distance / 35;
-  touchY = Math.sin(angle) * distance / 35;
+  const max = 37;
+  const distance = Math.hypot(dx, dy);
 
-  stick.style.left = `${35 + touchX * 35}px`;
-  stick.style.top = `${35 + touchY * 35}px`;
-});
+  if (distance > max) {
+    dx = dx / distance * max;
+    dy = dy / distance * max;
+  }
 
-function resetJoystick(event) {
-  if (event.pointerId !== touchId) return;
-  touchId = null;
-  touchX = 0;
-  touchY = 0;
-  stick.style.left = "35px";
-  stick.style.top = "35px";
+  moveX = dx / max;
+  moveY = dy / max;
+
+  stick.style.left = `${38 + dx}px`;
+  stick.style.top = `${38 + dy}px`;
 }
 
-joystick.addEventListener("pointerup", resetJoystick);
-joystick.addEventListener("pointercancel", resetJoystick);
+function stopJoystick(e) {
+  if (e.pointerId !== joystickPointer) return;
 
-// MOVEMENT
-const clock = new THREE.Clock();
+  joystickPointer = null;
+  moveX = 0;
+  moveY = 0;
+
+  stick.style.left = "38px";
+  stick.style.top = "38px";
+}
+
+joystick.addEventListener("pointerdown", (e) => {
+  if (joystickPointer !== null) return;
+
+  e.preventDefault();
+  joystickPointer = e.pointerId;
+  joystick.setPointerCapture(e.pointerId);
+  updateJoystick(e);
+});
+
+joystick.addEventListener("pointermove", (e) => {
+  if (e.pointerId === joystickPointer) {
+    updateJoystick(e);
+  }
+});
+
+joystick.addEventListener("pointerup", stopJoystick);
+joystick.addEventListener("pointercancel", stopJoystick);
+
+// RIGHT SIDE CAMERA LOOK
+const lookArea = document.createElement("div");
+
+lookArea.style.cssText = `
+  position:fixed;
+  right:0;
+  top:0;
+  width:60%;
+  height:100%;
+  z-index:900;
+  background:transparent;
+  touch-action:none;
+  pointer-events:auto;
+`;
+
+document.body.appendChild(lookArea);
+
+let lookPointer = null;
+let lastLookX = 0;
+let lastLookY = 0;
+
+const lookSensitivity = 0.004;
+
+lookArea.addEventListener("pointerdown", (e) => {
+  if (lookPointer !== null) return;
+  if (e.pointerType === "mouse" && e.button !== 0) return;
+
+  e.preventDefault();
+
+  lookPointer = e.pointerId;
+  lastLookX = e.clientX;
+  lastLookY = e.clientY;
+
+  lookArea.setPointerCapture(e.pointerId);
+});
+
+lookArea.addEventListener("pointermove", (e) => {
+  if (e.pointerId !== lookPointer) return;
+
+  const dx = e.clientX - lastLookX;
+  const dy = e.clientY - lastLookY;
+
+  lastLookX = e.clientX;
+  lastLookY = e.clientY;
+
+  targetYaw -= dx * lookSensitivity;
+  targetPitch += dy * lookSensitivity;
+
+  targetPitch = THREE.MathUtils.clamp(
+    targetPitch, -0.15, 0.85
+  );
+});
+
+function stopLook(e) {
+  if (e.pointerId !== lookPointer) return;
+  lookPointer = null;
+}
+
+lookArea.addEventListener("pointerup", stopLook);
+lookArea.addEventListener("pointercancel", stopLook);
+
+// MOVEMENT AND CAMERA
 const direction = new THREE.Vector3();
+const forwardVector = new THREE.Vector3();
+const rightVector = new THREE.Vector3();
+const smoothVelocity = new THREE.Vector3();
 
 function animate() {
   requestAnimationFrame(animate);
 
   const delta = Math.min(clock.getDelta(), 0.05);
 
+  // Smooth camera rotation
+  const rotationSmooth = 1 - Math.exp(-12 * delta);
+
+  cameraYaw += (targetYaw - cameraYaw) * rotationSmooth;
+  cameraPitch += (targetPitch - cameraPitch) * rotationSmooth;
+
+  // Keyboard input
   let forward = 0;
   let sideways = 0;
 
@@ -130,34 +250,94 @@ function animate() {
   if (keys["a"] || keys["arrowleft"]) sideways -= 1;
   if (keys["d"] || keys["arrowright"]) sideways += 1;
 
-  forward += -touchY;
-  sideways += touchX;
+  // Touch joystick input
+  forward += -moveY;
+  sideways += moveX;
 
-  direction.set(sideways, 0, forward);
+  const inputLength = Math.hypot(forward, sideways);
 
-  if (direction.length() > 1) direction.normalize();
-
-  if (direction.lengthSq() > 0) {
-    const speed = 7;
-    player.position.addScaledVector(direction, speed * delta);
-
-    player.rotation.y = Math.atan2(direction.x, direction.z);
+  if (inputLength > 1) {
+    forward /= inputLength;
+    sideways /= inputLength;
   }
 
-  // Smooth third-person camera
+  // Movement relative to camera direction
+  forwardVector.set(
+    -Math.sin(cameraYaw),
+    0,
+    -Math.cos(cameraYaw)
+  );
+
+  rightVector.set(
+    Math.cos(cameraYaw),
+    0,
+    -Math.sin(cameraYaw)
+  );
+
+  direction.set(0, 0, 0);
+  direction.addScaledVector(forwardVector, forward);
+  direction.addScaledVector(rightVector, sideways);
+
+  const moving = direction.lengthSq() > 0.001;
+
+  if (moving) {
+    direction.normalize();
+
+    const speed = 7;
+
+    const desiredVelocity = direction.clone().multiplyScalar(speed);
+
+    smoothVelocity.lerp(
+      desiredVelocity,
+      1 - Math.exp(-10 * delta)
+    );
+
+    player.position.addScaledVector(smoothVelocity, delta);
+
+    const targetRotation = Math.atan2(
+      direction.x,
+      direction.z
+    );
+
+    player.rotation.y = THREE.MathUtils.lerp(
+      player.rotation.y,
+      targetRotation,
+      1 - Math.exp(-12 * delta)
+    );
+  } else {
+    smoothVelocity.lerp(
+      new THREE.Vector3(0, 0, 0),
+      1 - Math.exp(-12 * delta)
+    );
+
+    player.position.addScaledVector(smoothVelocity, delta);
+  }
+
+  // Third-person camera position
   cameraTarget.set(
     player.position.x,
     player.position.y + 2.3,
     player.position.z
   );
 
-  const desiredCamera = new THREE.Vector3(
-    player.position.x + cameraOffset.x,
-    player.position.y + cameraOffset.y,
-    player.position.z + cameraOffset.z
+  const cameraDistance = 8;
+  const horizontalDistance =
+    cameraDistance * Math.cos(cameraPitch);
+
+  desiredCamera.set(
+    player.position.x +
+      Math.sin(cameraYaw) * horizontalDistance,
+    player.position.y +
+      2.3 + Math.sin(cameraPitch) * cameraDistance,
+    player.position.z +
+      Math.cos(cameraYaw) * horizontalDistance
   );
 
-  camera.position.lerp(desiredCamera, 1 - Math.exp(-5 * delta));
+  camera.position.lerp(
+    desiredCamera,
+    1 - Math.exp(-7 * delta)
+  );
+
   camera.lookAt(cameraTarget);
 
   renderer.render(scene, camera);
@@ -169,8 +349,9 @@ animate();
 window.addEventListener("resize", () => {
   camera.aspect = window.innerWidth / window.innerHeight;
   camera.updateProjectionMatrix();
+
   renderer.setSize(window.innerWidth, window.innerHeight);
-  renderer.setPixelRatio(Math.min(window.devicePixelRatio, 1.5));
+  renderer.setPixelRatio(Math.min(devicePixelRatio, 1.5));
 });
 
-console.log("MILESTONE: THE LAST ROAD - Player connected!");
+console.log("MILESTONE: THE LAST ROAD - Smooth controls loaded!");
