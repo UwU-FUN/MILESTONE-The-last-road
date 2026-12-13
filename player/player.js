@@ -47,7 +47,7 @@ export function createPlayer(scene) {
   part(0.35, 0.2, 0.55, boots, -0.22, 0.1, 0.05);
   part(0.35, 0.2, 0.55, boots, 0.22, 0.1, 0.05);
 
-  player.position.set(0, 8, 5);
+  player.position.set(0, 0.22, 5);
   scene.add(player);
 
   return player;
