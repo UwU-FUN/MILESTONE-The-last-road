@@ -53,7 +53,8 @@ if (Math.abs(x) < 15) {
 }
 
 positions.setY(i, height);
-
+}
+    
   groundGeometry.computeVertexNormals();
 
   const ground = new THREE.Mesh(groundGeometry, materials.sand);
