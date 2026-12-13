@@ -44,10 +44,13 @@ scene.add(
   new THREE.HemisphereLight(0xffe6c2, 0x75543a, 2)
 );
 
-// WORLD AND PLAYER
+// WORLD, PLAYER AND PICKUP
 createWorld(scene);
 
 const player = createPlayer(scene);
+
+const pickup = createPickup(scene);
+const car = pickup.group;
 
 // CAMERA SETTINGS
 let cameraYaw = 0;
