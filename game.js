@@ -31,7 +31,6 @@ document.body.style.margin = "0";
 document.body.style.overflow = "hidden";
 document.body.style.touchAction = "none";
 document.body.appendChild(renderer.domElement);
-
 renderer.domElement.style.touchAction = "none";
 
 // LIGHTING
@@ -40,9 +39,7 @@ sunlight.position.set(-100, 200, 100);
 sunlight.castShadow = true;
 scene.add(sunlight);
 
-scene.add(
-  new THREE.HemisphereLight(0xffe6c2, 0x75543a, 2)
-);
+scene.add(new THREE.HemisphereLight(0xffe6c2, 0x75543a, 2));
 
 // WORLD, PLAYER AND PICKUP
 createWorld(scene);
@@ -52,7 +49,28 @@ const player = createPlayer(scene);
 const pickup = createPickup(scene);
 const car = pickup.group;
 
-// CAMERA SETTINGS
+// Park the pickup close to the player.
+car.position.set(3, 0, 1);
+
+// VEHICLE STATE
+let inVehicle = false;
+let carSpeed = 0;
+let fuel = 100;
+let vehicleHealth = 100;
+
+const maxSpeed = 22;
+const acceleration = 12;
+const braking = 20;
+const steeringSpeed = 1.35;
+
+const driveInput = {
+  left: false,
+  right: false,
+  accelerate: false,
+  brake: false
+};
+
+// CAMERA
 let cameraYaw = 0;
 let cameraPitch = 0.12;
 
@@ -68,7 +86,12 @@ const clock = new THREE.Clock();
 const keys = {};
 
 window.addEventListener("keydown", (e) => {
-  keys[e.key.toLowerCase()] = true;
+  const key = e.key.toLowerCase();
+  keys[key] = true;
+
+  if (key === "e" && !e.repeat) {
+    toggleVehicle();
+  }
 });
 
 window.addEventListener("keyup", (e) => {
@@ -77,9 +100,16 @@ window.addEventListener("keyup", (e) => {
 
 window.addEventListener("blur", () => {
   for (const key in keys) keys[key] = false;
+
+  for (const key in driveInput) {
+    driveInput[key] = false;
+  }
+
+  moveX = 0;
+  moveY = 0;
 });
 
-// LEFT JOYSTICK
+// WALKING JOYSTICK
 const joystick = document.createElement("div");
 
 joystick.style.cssText = `
@@ -150,7 +180,7 @@ function stopJoystick(e) {
 }
 
 joystick.addEventListener("pointerdown", (e) => {
-  if (joystickPointer !== null) return;
+  if (inVehicle || joystickPointer !== null) return;
 
   e.preventDefault();
   joystickPointer = e.pointerId;
@@ -159,9 +189,7 @@ joystick.addEventListener("pointerdown", (e) => {
 });
 
 joystick.addEventListener("pointermove", (e) => {
-  if (e.pointerId === joystickPointer) {
-    updateJoystick(e);
-  }
+  if (e.pointerId === joystickPointer) updateJoystick(e);
 });
 
 joystick.addEventListener("pointerup", stopJoystick);
@@ -190,18 +218,18 @@ const fullscreenButton = document.createElement("button");
 fullscreenButton.textContent = "⛶ FULLSCREEN";
 
 fullscreenButton.style.cssText = `
-  position: fixed;
-  top: 15px;
-  right: 15px;
-  z-index: 2000;
-  padding: 12px 16px;
-  color: white;
-  background: rgba(20,25,20,0.75);
-  border: 1px solid rgba(255,255,255,0.6);
-  border-radius: 10px;
-  font-size: 14px;
-  font-weight: bold;
-  touch-action: manipulation;
+  position:fixed;
+  top:15px;
+  right:15px;
+  z-index:2000;
+  padding:12px 16px;
+  color:white;
+  background:rgba(20,25,20,0.75);
+  border:1px solid rgba(255,255,255,0.6);
+  border-radius:10px;
+  font-size:14px;
+  font-weight:bold;
+  touch-action:manipulation;
 `;
 
 document.body.appendChild(fullscreenButton);
@@ -214,14 +242,11 @@ fullscreenButton.addEventListener("click", async () => {
       if (screen.orientation?.lock) {
         await screen.orientation.lock("landscape");
       }
-
-      fullscreenButton.textContent = "⛶ EXIT FULLSCREEN";
     } else {
       await document.exitFullscreen();
-      fullscreenButton.textContent = "⛶ FULLSCREEN";
     }
   } catch (error) {
-    console.log("Fullscreen/orientation unavailable:", error);
+    console.log("Fullscreen unavailable:", error);
   }
 });
 
@@ -231,6 +256,7 @@ document.addEventListener("fullscreenchange", () => {
     : "⛶ FULLSCREEN";
 });
 
+// CAMERA TOUCH
 let lookPointer = null;
 let lastLookX = 0;
 let lastLookY = 0;
@@ -275,24 +301,198 @@ function stopLook(e) {
 lookArea.addEventListener("pointerup", stopLook);
 lookArea.addEventListener("pointercancel", stopLook);
 
-// MOVEMENT AND CAMERA
+// ENTER / EXIT VEHICLE BUTTON
+const vehicleButton = document.createElement("button");
+
+vehicleButton.style.cssText = `
+  position:fixed;
+  left:50%;
+  bottom:28px;
+  transform:translateX(-50%);
+  z-index:1600;
+  padding:14px 22px;
+  border:2px solid rgba(255,255,255,0.8);
+  border-radius:12px;
+  color:white;
+  background:rgba(25,35,25,0.9);
+  font-size:15px;
+  font-weight:bold;
+  touch-action:manipulation;
+`;
+
+document.body.appendChild(vehicleButton);
+vehicleButton.addEventListener("click", toggleVehicle);
+
+// VEHICLE STATUS
+const status = document.createElement("div");
+
+status.style.cssText = `
+  position:fixed;
+  top:15px;
+  left:15px;
+  z-index:1500;
+  padding:10px 13px;
+  border-radius:10px;
+  background:rgba(15,20,15,0.78);
+  color:white;
+  font-family:Arial,sans-serif;
+  font-size:14px;
+  line-height:1.7;
+  pointer-events:none;
+`;
+
+document.body.appendChild(status);
+
+// DRIVING BUTTONS
+const drivingPanel = document.createElement("div");
+
+drivingPanel.style.cssText = `
+  position:fixed;
+  right:18px;
+  bottom:20px;
+  z-index:1700;
+  display:none;
+  grid-template-columns:repeat(2,72px);
+  gap:9px;
+  touch-action:none;
+`;
+
+document.body.appendChild(drivingPanel);
+
+function makeDriveButton(label, action) {
+  const button = document.createElement("button");
+
+  button.textContent = label;
+
+  button.style.cssText = `
+    width:72px;
+    height:65px;
+    border-radius:13px;
+    border:2px solid rgba(255,255,255,0.65);
+    color:white;
+    background:rgba(25,30,25,0.85);
+    font-size:13px;
+    font-weight:bold;
+    touch-action:none;
+    user-select:none;
+  `;
+
+  button.addEventListener("pointerdown", (e) => {
+    e.preventDefault();
+    driveInput[action] = true;
+    button.setPointerCapture(e.pointerId);
+  });
+
+  function release() {
+    driveInput[action] = false;
+  }
+
+  button.addEventListener("pointerup", release);
+  button.addEventListener("pointercancel", release);
+  button.addEventListener("lostpointercapture", release);
+
+  drivingPanel.appendChild(button);
+}
+
+makeDriveButton("◀ LEFT", "left");
+makeDriveButton("RIGHT ▶", "right");
+makeDriveButton("▲ GAS", "accelerate");
+makeDriveButton("▼ BRAKE", "brake");
+
+// VEHICLE ENTRY AND EXIT
+function toggleVehicle() {
+  if (inVehicle) {
+    exitVehicle();
+    return;
+  }
+
+  const distance = player.position.distanceTo(car.position);
+
+  if (distance > 5) return;
+
+  enterVehicle();
+}
+
+function enterVehicle() {
+  inVehicle = true;
+
+  player.visible = false;
+  joystick.style.display = "none";
+  drivingPanel.style.display = "grid";
+
+  carSpeed = 0;
+
+  cameraYaw = car.rotation.y;
+  targetYaw = cameraYaw;
+  cameraPitch = 0.12;
+  targetPitch = 0.12;
+
+  moveX = 0;
+  moveY = 0;
+}
+
+function exitVehicle() {
+  inVehicle = false;
+
+  // Place the player beside the pickup.
+  const side = new THREE.Vector3(-2.2, 0, 0);
+  side.applyAxisAngle(
+    new THREE.Vector3(0, 1, 0),
+    car.rotation.y
+  );
+
+  player.position.set(
+    car.position.x + side.x,
+    0.22,
+    car.position.z + side.z
+  );
+
+  player.rotation.y = car.rotation.y;
+  player.visible = true;
+
+  joystick.style.display = "block";
+  drivingPanel.style.display = "none";
+
+  carSpeed = 0;
+
+  for (const key in driveInput) {
+    driveInput[key] = false;
+  }
+}
+
+// MOVEMENT HELPERS
 const direction = new THREE.Vector3();
 const forwardVector = new THREE.Vector3();
 const rightVector = new THREE.Vector3();
 const smoothVelocity = new THREE.Vector3();
 
+const zeroVelocity = new THREE.Vector3();
+
+// MAIN GAME LOOP
 function animate() {
   requestAnimationFrame(animate);
 
   const delta = Math.min(clock.getDelta(), 0.05);
 
-  // Smooth camera rotation
   const rotationSmooth = 1 - Math.exp(-12 * delta);
 
   cameraYaw += (targetYaw - cameraYaw) * rotationSmooth;
   cameraPitch += (targetPitch - cameraPitch) * rotationSmooth;
 
-  // Keyboard input
+  if (inVehicle) {
+    updateDriving(delta);
+  } else {
+    updateWalking(delta);
+  }
+
+  updateCamera(delta);
+  updateInterface();
+
+  renderer.render(scene, camera);
+}
+
+// WALKING
+function updateWalking(delta) {
   let forward = 0;
   let sideways = 0;
 
@@ -301,8 +501,8 @@ function animate() {
   if (keys["a"] || keys["arrowleft"]) sideways -= 1;
   if (keys["d"] || keys["arrowright"]) sideways += 1;
 
-  // Touch joystick input
-  forward += moveY;
+  // Upward joystick movement means forward.
+  forward += -moveY;
   sideways += moveX;
 
   const inputLength = Math.hypot(forward, sideways);
@@ -312,31 +512,22 @@ function animate() {
     sideways /= inputLength;
   }
 
-  // Movement relative to camera direction
   forwardVector.set(
-    -Math.sin(cameraYaw),
-    0,
-    -Math.cos(cameraYaw)
+    -Math.sin(cameraYaw), 0, -Math.cos(cameraYaw)
   );
 
   rightVector.set(
-    Math.cos(cameraYaw),
-    0,
-    -Math.sin(cameraYaw)
+    Math.cos(cameraYaw), 0, -Math.sin(cameraYaw)
   );
 
   direction.set(0, 0, 0);
   direction.addScaledVector(forwardVector, forward);
   direction.addScaledVector(rightVector, sideways);
 
-  const moving = direction.lengthSq() > 0.001;
-
-  if (moving) {
+  if (direction.lengthSq() > 0.001) {
     direction.normalize();
 
-    const speed = 7;
-
-    const desiredVelocity = direction.clone().multiplyScalar(speed);
+    const desiredVelocity = direction.clone().multiplyScalar(7);
 
     smoothVelocity.lerp(
       desiredVelocity,
@@ -346,8 +537,7 @@ function animate() {
     player.position.addScaledVector(smoothVelocity, delta);
 
     const targetRotation = Math.atan2(
-      direction.x,
-      direction.z
+      direction.x, direction.z
     );
 
     player.rotation.y = THREE.MathUtils.lerp(
@@ -357,30 +547,106 @@ function animate() {
     );
   } else {
     smoothVelocity.lerp(
-      new THREE.Vector3(0, 0, 0),
+      zeroVelocity,
       1 - Math.exp(-12 * delta)
     );
 
     player.position.addScaledVector(smoothVelocity, delta);
   }
+}
 
-  // Third-person camera position
-  cameraTarget.set(
-    player.position.x,
-    player.position.y + 2.3,
-    player.position.z
+// DRIVING
+function updateDriving(delta) {
+  const accelerate =
+    driveInput.accelerate || keys["w"] || keys["arrowup"];
+
+  const brake =
+    driveInput.brake || keys["s"] || keys["arrowdown"] ||
+    keys[" "];
+
+  const left =
+    driveInput.left || keys["a"] || keys["arrowleft"];
+
+  const right =
+    driveInput.right || keys["d"] || keys["arrowright"];
+
+  if (accelerate && fuel > 0) {
+    carSpeed = Math.min(
+      maxSpeed,
+      carSpeed + acceleration * delta
+    );
+
+    fuel = Math.max(0, fuel - 0.12 * delta);
+  } else if (brake) {
+    carSpeed = Math.max(
+      -7,
+      carSpeed - braking * delta
+    );
+
+    if (carSpeed < 0) {
+      fuel = Math.max(0, fuel - 0.04 * delta);
+    }
+  } else {
+    carSpeed *= Math.exp(-1.8 * delta);
+  }
+
+  if (left && Math.abs(carSpeed) > 0.1) {
+    car.rotation.y += steeringSpeed * delta *
+      Math.sign(carSpeed);
+  }
+
+  if (right && Math.abs(carSpeed) > 0.1) {
+    car.rotation.y -= steeringSpeed * delta *
+      Math.sign(carSpeed);
+  }
+
+  // Pickup faces local negative Z.
+  const carForward = new THREE.Vector3(
+    -Math.sin(car.rotation.y),
+    0,
+    -Math.cos(car.rotation.y)
   );
 
-  const cameraDistance = 8;
+  car.position.addScaledVector(
+    carForward,
+    carSpeed * delta
+  );
+
+  // Rotate the wheels while moving.
+  if (pickup.wheels) {
+    for (const wheel of pickup.wheels) {
+      wheel.rotation.x += carSpeed * delta / 0.48;
+    }
+  }
+}
+
+// CAMERA
+function updateCamera(delta) {
+  const followPosition = inVehicle
+    ? car.position
+    : player.position;
+
+  const targetHeight = inVehicle ? 2.1 : 2.3;
+  const cameraDistance = inVehicle ? 10 : 8;
+
+  cameraTarget.set(
+    followPosition.x,
+    followPosition.y + targetHeight,
+    followPosition.z
+  );
+
   const horizontalDistance =
     cameraDistance * Math.cos(cameraPitch);
 
   desiredCamera.set(
-    player.position.x +
+    followPosition.x +
       Math.sin(cameraYaw) * horizontalDistance,
-    player.position.y +
-      2.3 + Math.sin(cameraPitch) * cameraDistance,
-    player.position.z +
+
+    followPosition.y +
+      targetHeight +
+      Math.sin(cameraPitch) * cameraDistance,
+
+    followPosition.z +
       Math.cos(cameraYaw) * horizontalDistance
   );
 
@@ -390,8 +656,28 @@ function animate() {
   );
 
   camera.lookAt(cameraTarget);
+}
 
-  renderer.render(scene, camera);
+// INTERFACE
+function updateInterface() {
+  const distance = player.position.distanceTo(car.position);
+
+  if (inVehicle) {
+    vehicleButton.textContent = "EXIT VEHICLE";
+    vehicleButton.style.display = "block";
+
+    status.innerHTML =
+      `PICKUP<br>` +
+      `FUEL: ${fuel.toFixed(0)}%<br>` +
+      `VEHICLE HEALTH: ${vehicleHealth}%<br>` +
+      `SPEED: ${Math.abs(carSpeed * 3.6).toFixed(0)} km/h`;
+  } else {
+    vehicleButton.style.display = "block";
+    vehicleButton.textContent =
+      distance <= 5 ? "ENTER VEHICLE  [E]" : "GET CLOSER TO PICKUP";
+
+    status.innerHTML = "SURVIVOR<br>ON FOOT";
+  }
 }
 
 animate();
@@ -405,4 +691,4 @@ window.addEventListener("resize", () => {
   renderer.setPixelRatio(Math.min(devicePixelRatio, 1.5));
 });
 
-console.log("MILESTONE: THE LAST ROAD - Smooth controls loaded!");
+console.log("MILESTONE: THE LAST ROAD - Vehicle system loaded!");
